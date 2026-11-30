@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "drawer", "runtimeExecutable": "pnpm", "runtimeArgs": ["dev", "--port", "5182", "--strictPort"], "port": 5182 }
+  ]
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ドロワー</title>
+    <meta name="description" content="会話で認知した項目（出身地・職業など）を深く掘るための事実の引き出し「ドロワー」の一覧とカード暗記。" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Crect x='7' y='7' width='18' height='18' rx='2' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M7 16h18M14 11.5h4M14 20.5h4' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <script>
+      try { const t = localStorage.getItem('ced-theme'); if (t) document.documentElement.dataset.theme = t; } catch {}
+    </script>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="#" aria-label="ドロワー（一覧の先頭へ）">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" rx="2"/><path d="M4.5 12h15M10.5 8.2h3M10.5 15.8h3"/></svg></span>
+        <span class="brand-text"><b>ドロワー</b><small id="meta"></small></span>
+      </a>
+      <div class="tabs" role="tablist" aria-label="表示">
+        <button role="tab" data-view="list" aria-selected="true">一覧</button>
+        <button role="tab" data-view="cards" aria-selected="false">カード暗記</button>
+      </div>
+      <div class="tools">
+        <button class="icon" id="btn-search" title="検索（/）" aria-label="検索"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><kbd>/</kbd></button>
+        <button class="icon" id="btn-theme" title="明暗の切り替え" aria-label="明暗の切り替え"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg></button>
+      </div>
+    </header>
+
+    <main id="app">
+      <section id="view-list" class="view" aria-label="ドロワー一覧">
+        <div class="scroller" id="list"></div>
+      </section>
+
+      <section id="view-cards" class="view" hidden aria-label="カード暗記">
+        <div class="scroller">
+          <div class="deck">
+            <div class="deck-head">
+              <div class="filters" id="filters" role="group" aria-label="ドロワーで絞り込む"></div>
+              <div class="deck-opts">
+                <label class="switch"><input type="checkbox" id="shuffle" /> <span>シャッフル</span></label>
+                <button class="chip" id="btn-restart">最初から</button>
+              </div>
+            </div>
+            <div class="meter" id="meter"></div>
+            <div id="card-area"></div>
+            <p class="keys"><kbd>Space</kbd> めくる　<kbd>←</kbd> もう一度　<kbd>→</kbd> 覚えた</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="search" class="search" hidden>
+      <div class="search-box" role="dialog" aria-label="検索">
+        <input id="q" type="search" placeholder="ドロワー・項目・事実を検索…" autocomplete="off" spellcheck="false" />
+        <ul id="results" class="results" role="listbox"></ul>
+        <div class="search-foot"><span>↑↓ 選択 · Enter 開く · Esc 閉じる</span><span id="search-count"></span></div>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
