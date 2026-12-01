@@ -4,10 +4,13 @@ import catalog from './data/catalog.json';
 // ---- データ ------------------------------------------------------------
 type Drawer = (typeof catalog.drawers)[number];
 type Item = Drawer['items'][number];
+type Fact = Item['facts'][number];
 const DRAWERS: Drawer[] = catalog.drawers;
 const ITEMS: Item[] = DRAWERS.flatMap((d) => d.items);
 const drawerById = new Map(DRAWERS.map((d) => [d.id, d]));
 const itemById = new Map(ITEMS.map((x) => [x.id, x]));
+/** 事実 ID（DWnn.mm.kk、DEC-045）→ 項目。ID のない旧形式の事実は載らない */
+const itemByFactId = new Map(ITEMS.flatMap((x) => x.facts.flatMap((f: Fact) => (f.id ? [[f.id, x] as const] : []))));
 const drawerOf = (x: Item) => drawerById.get(x.id.slice(0, 4))!;
 const cc = (d: Drawer) => `c${(DRAWERS.indexOf(d) % 9) + 1}`;
 const FACTS = ITEMS.reduce((n, x) => n + x.facts.length, 0);
@@ -54,6 +57,10 @@ function renderHome() {
   </div>`;
 }
 
+/** 事実の行。ID があればアンカー（#DW01.01.01）にし、末尾に控えめに出す */
+const factLi = (f: Fact) =>
+  f.id ? `<li id="f-${f.id}">${esc(f.text)} <a class="fid" href="#${f.id}" title="${f.id}">${f.id.slice(-2)}</a></li>` : `<li>${esc(f.text)}</li>`;
+
 function renderDrawer(d: Drawer) {
   list.innerHTML = `<div class="wrap ${cc(d)}">
     <nav class="crumbs"><a href="#">ドロワー一覧</a><span>/</span><span>${d.id}</span></nav>
@@ -65,23 +72,24 @@ function renderDrawer(d: Drawer) {
       .map(
         (x) => `<article class="item" id="i-${x.id}" data-id="${x.id}">
           <h2>${esc(x.name)} <a href="#${x.id}">${x.id}</a></h2>
-          ${x.facts.length ? `<ul>${x.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="none">（事実はまだない）</p>'}
+          ${x.facts.length ? `<ul>${x.facts.map(factLi).join('')}</ul>` : '<p class="none">（事実はまだない）</p>'}
         </article>`,
       )
       .join('')}</div>
   </div>`;
 }
 
-function showList(drawerId: string | null, itemId: string | null) {
+function showList(drawerId: string | null, itemId: string | null, factId: string | null = null) {
   if (shownDrawer !== drawerId) {
     if (drawerId) renderDrawer(drawerById.get(drawerId)!);
     else renderHome();
     shownDrawer = drawerId;
     if (!itemId) $('#view-list .scroller').scrollTop = 0;
   }
-  list.querySelectorAll('.item.selected').forEach((e) => e.classList.remove('selected'));
+  list.querySelectorAll('.selected').forEach((e) => e.classList.remove('selected'));
   if (itemId) {
-    const el = document.getElementById(`i-${itemId}`);
+    document.getElementById(`i-${itemId}`)?.classList.add('selected');
+    const el = document.getElementById(factId ? `f-${factId}` : `i-${itemId}`);
     el?.classList.add('selected');
     requestAnimationFrame(() => el?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   }
@@ -166,7 +174,7 @@ function renderCard(enter = false) {
     <h2>${esc(x.name)}</h2>
     ${
       flipped
-        ? `<ul class="facts">${x.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
+        ? `<ul class="facts">${x.facts.map((f) => `<li>${esc(f.text)}</li>`).join('')}</ul>
            <div class="actions"><button class="btn" data-act="again"><kbd>←</kbd>もう一度</button><button class="btn primary" data-act="known">覚えた<kbd>→</kbd></button></div>`
         : `<p class="hint">何を思い出せる？（事実 ${x.facts.length} 件）</p>
            <div class="actions"><button class="btn primary" data-act="flip">めくる<kbd>Space</kbd></button></div>`
@@ -215,10 +223,11 @@ function route() {
     currentView = 'cards';
   } else {
     currentView = 'list';
-    const item = itemById.get(h);
+    const factItem = itemByFactId.get(h);
+    const item = factItem ?? itemById.get(h);
     const drawer = item ? drawerOf(item) : drawerById.get(h) ?? null;
     lastListHash = drawer ? h : '';
-    showList(drawer?.id ?? null, item?.id ?? null);
+    showList(drawer?.id ?? null, item?.id ?? null, factItem ? h : null);
     document.title = item ? `${item.name} ・ ${drawer!.name} ・ ドロワー` : drawer ? `${drawer.name} ・ ドロワー` : 'ドロワー';
   }
   $('#view-list').hidden = currentView !== 'list';
@@ -241,7 +250,7 @@ type Hit = { href: string; kind: string; label: string; sub: string; score: numb
 const norm = (s: string) => s.toLowerCase().normalize('NFKC');
 const INDEX: Omit<Hit, 'score'>[] = [
   ...DRAWERS.map((d) => ({ href: d.id, kind: 'ドロワー', label: `${d.id} ${d.name}`, sub: d.items.map((x) => x.name).join('・') })),
-  ...ITEMS.map((x) => ({ href: x.id, kind: drawerOf(x).name, label: `${x.id} ${x.name}`, sub: x.facts.join(' ／ ') })),
+  ...ITEMS.map((x) => ({ href: x.id, kind: drawerOf(x).name, label: `${x.id} ${x.name}`, sub: x.facts.map((f) => f.text).join(' ／ ') })),
 ];
 const searchEl = $('#search');
 const q = $<HTMLInputElement>('#q');

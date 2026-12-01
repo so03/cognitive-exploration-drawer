@@ -41,9 +41,23 @@ export function parseIndex(md) {
 }
 
 /**
- * 1ドロワーのファイル → { id, name, note, items: [{ id, name, facts }] }
- * `### DWnn.mm 見出し` の下の箇条書きが事実。入れ子の箇条書きも事実として拾う（親と「—」でつなぐ）。
+ * 事実の行の先頭の事実 ID（`DWnn.mm.kk`、DEC-045）を読み分ける → { id, rest }。
+ * ID のない旧形式は id: null。ID らしいのに形が違うもの（`DW01.01.1` など）は止める。
+ */
+export function splitFactId(s, at = '') {
+  const m = s.match(/^`?(DW\d\d\.\d\d\.\d\d)`?(?:\s+|$)(.*)$/);
+  if (m) return { id: m[1], rest: m[2] };
+  const bad = s.match(/^`(DW[^`]*)`/) ?? s.match(/^(DW\d\d\.[\d.]*)\s/);
+  if (bad) throw new Error(`${at}: 事実 ID の形が「DWnn.mm.kk」でない: ${bad[1]}`);
+  return { id: null, rest: s };
+}
+
+/**
+ * 1ドロワーのファイル → { id, name, note, items: [{ id, name, facts: [{ id, text }] }] }
+ * `### DWnn.mm 見出し` の下の箇条書きが事実。先頭の `DWnn.mm.kk` は事実 ID として text から分ける（無ければ null）。
+ * 入れ子の箇条書きも事実として拾う（親の文と「—」でつなぐ。ID はその行のもの）。
  * 箇条書き以外の行は捨てずに警告し、事実として拾う（字下げした行は直前の事実の続き）。
+ * 事実 ID の重複・項目との不一致は止める。ID を使うファイルで ID のない事実は警告する（ID のない旧形式のファイルは黙って読む）。
  */
 export function parseDrawer(md, expected, warn = () => {}) {
   const lines = md.split('\n');
@@ -59,6 +73,8 @@ export function parseDrawer(md, expected, warn = () => {}) {
   let cur = null;
   let parents = []; // 入れ子の箇条書き：深さごとの親の文
   let inFence = false;
+  const factIds = new Set(); // ドロワー内の事実 ID（項目 ID を含むので、全体でも一意になる）
+  const missing = []; // ID のない事実（ID を使うファイルでだけ警告する）
   for (let i = t + 1; i < lines.length; i++) {
     const raw = lines[i];
     const at = `${expected.file}:${i + 1}`;
@@ -88,18 +104,31 @@ export function parseDrawer(md, expected, warn = () => {}) {
     if (b) {
       const depth = Math.floor(b[1].replace(/\t/g, '  ').length / 2);
       parents = parents.slice(0, depth);
-      const text = clean(b[2]);
-      if (!text) continue;
+      const { id: fid, rest } = splitFactId(b[2].trim(), at);
+      const text = clean(rest);
+      if (!text) {
+        if (fid) throw new Error(`${at}: 事実 ${fid} に文面がない`);
+        continue;
+      }
+      if (fid) {
+        if (!fid.startsWith(cur.id + '.')) throw new Error(`${at}: 事実 ${fid} が項目 ${cur.id} に属さない`);
+        if (factIds.has(fid)) throw new Error(`${at}: 事実 ID が重複: ${fid}`);
+        factIds.add(fid);
+      } else missing.push(`${at}: 事実 ID がない: ${text}`);
       const up = parents.filter(Boolean);
-      cur.facts.push(up.length ? `${up.join(' — ')} — ${text}` : text);
+      cur.facts.push({ id: fid, text: up.length ? `${up.join(' — ')} — ${text}` : text });
       parents[depth] = text;
       continue;
     }
     warn(`${at}: 箇条書きでない行を事実として拾う: ${raw.trim()}`);
     const text = clean(raw);
-    if (/^\s/.test(raw) && cur.facts.length) cur.facts[cur.facts.length - 1] += ' ' + text;
-    else cur.facts.push(text);
+    if (/^\s/.test(raw) && cur.facts.length) cur.facts[cur.facts.length - 1].text += ' ' + text;
+    else {
+      cur.facts.push({ id: null, text });
+      missing.push(`${at}: 事実 ID がない: ${text}`);
+    }
   }
+  if (factIds.size) missing.forEach((w) => warn(w));
   for (const x of items) if (!x.facts.length) warn(`${expected.file}: ${x.id} ${x.name} に事実がない`);
   return { id: expected.id, name, note: intro.join(' '), items };
 }
@@ -147,8 +176,10 @@ function main() {
   const out = resolve(here, '../src/data/catalog.json');
   writeFileSync(out, JSON.stringify(catalog, null, 1) + '\n');
   const items = rest.drawers.flatMap((d) => d.items);
-  const facts = items.reduce((n, x) => n + x.facts.length, 0);
-  console.log(`ドロワー ${rest.drawers.length}・項目 ${items.length}・事実 ${facts} → ${out}（spec ${specCommit}）`);
+  const facts = items.flatMap((x) => x.facts);
+  const withId = facts.filter((f) => f.id).length;
+  const ids = withId === facts.length ? '（すべて ID 付き）' : withId ? `（うち ID 付き ${withId}）` : '（事実 ID のない旧形式）';
+  console.log(`ドロワー ${rest.drawers.length}・項目 ${items.length}・事実 ${facts.length}${ids} → ${out}（spec ${specCommit}）`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

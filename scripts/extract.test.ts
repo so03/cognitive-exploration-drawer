@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import catalog from '../src/data/catalog.json';
-import { buildCatalog, clean, parseDrawer, parseIndex, parseReadme } from './extract.mjs';
+import { buildCatalog, clean, parseDrawer, parseIndex, parseReadme, splitFactId } from './extract.mjs';
 
 const INDEX = `# ドロワー一覧 DW01–DW02
 
@@ -28,6 +28,24 @@ const DW01 = `# DW01 出身地
 - ねぶた祭
 `;
 
+// 事実 ID 付きの形（DEC-045）
+const DW01_IDS = `# DW01 出身地
+
+### DW01.01 北海道
+
+- \`DW01.01.01\` 節分に落花生をまく
+- \`DW01.01.02\` **快速エアポート**
+
+### DW01.02 青森県
+
+- \`DW01.02.01\` りんご
+  - \`DW01.02.03\` 生産量が日本一
+- \`DW01.02.02\` ねぶた祭
+`;
+
+/** 旧形式（ID なし）の事実 */
+const noIds = (...texts: string[]) => texts.map((text) => ({ id: null, text }));
+
 describe('抽出（parseIndex / parseDrawer / parseReadme）', () => {
   it('一覧表からドロワーとファイルを読む（行数は決め打ちしない）', () => {
     expect(parseIndex(INDEX)).toEqual([
@@ -42,8 +60,8 @@ describe('抽出（parseIndex / parseDrawer / parseReadme）', () => {
     const d = parseDrawer(DW01, { id: 'DW01', name: '出身地', file: 'dw01-hometown.md' });
     expect(d.note).toBe('初版は AI の下書き。項目は都道府県コード順。');
     expect(d.items).toEqual([
-      { id: 'DW01.01', name: '北海道', facts: ['節分に落花生をまく', '快速エアポート'] },
-      { id: 'DW01.02', name: '青森県', facts: ['りんご', 'りんご — 生産量が日本一', 'ねぶた祭'] },
+      { id: 'DW01.01', name: '北海道', facts: noIds('節分に落花生をまく', '快速エアポート') },
+      { id: 'DW01.02', name: '青森県', facts: noIds('りんご', 'りんご — 生産量が日本一', 'ねぶた祭') },
     ]);
   });
 
@@ -51,7 +69,7 @@ describe('抽出（parseIndex / parseDrawer / parseReadme）', () => {
     const more = DW01 + Array.from({ length: 60 }, (_, i) => `\n### DW01.${String(i + 3).padStart(2, '0')} 項目${i}\n\n- 事実${i}\n`).join('');
     const d = parseDrawer(more, { id: 'DW01', name: '出身地', file: 'f.md' });
     expect(d.items).toHaveLength(62);
-    expect(d.items.at(-1)).toEqual({ id: 'DW01.62', name: '項目59', facts: ['事実59'] });
+    expect(d.items.at(-1)).toEqual({ id: 'DW01.62', name: '項目59', facts: noIds('事実59') });
   });
 
   it('形の崩れは止めるか警告する', () => {
@@ -62,9 +80,43 @@ describe('抽出（parseIndex / parseDrawer / parseReadme）', () => {
     expect(() => parseDrawer(DW01.replace('DW01.02', 'DW01.01'), exp)).toThrow('重複');
     const warns: string[] = [];
     const d = parseDrawer(DW01 + '\n### DW01.03 岩手県\n\nわんこそば\n\n### DW01.04 宮城県\n', exp, (w: string) => warns.push(w));
-    expect(d.items[2].facts).toEqual(['わんこそば']);
+    expect(d.items[2].facts).toEqual(noIds('わんこそば'));
+    expect(warns.some((w) => w.includes('事実 ID がない'))).toBe(false); // ID のない旧形式は ID の警告を出さない
     expect(warns.some((w) => w.includes('箇条書きでない'))).toBe(true);
     expect(warns.some((w) => w.includes('DW01.04') && w.includes('事実がない'))).toBe(true);
+  });
+
+  it('事実の先頭の ID を文面と分けて読む（入れ子の子は自分の ID を持つ）', () => {
+    const warns: string[] = [];
+    const d = parseDrawer(DW01_IDS, { id: 'DW01', name: '出身地', file: 'f.md' }, (w: string) => warns.push(w));
+    expect(d.items).toEqual([
+      { id: 'DW01.01', name: '北海道', facts: [{ id: 'DW01.01.01', text: '節分に落花生をまく' }, { id: 'DW01.01.02', text: '快速エアポート' }] },
+      {
+        id: 'DW01.02',
+        name: '青森県',
+        facts: [
+          { id: 'DW01.02.01', text: 'りんご' },
+          { id: 'DW01.02.03', text: 'りんご — 生産量が日本一' },
+          { id: 'DW01.02.02', text: 'ねぶた祭' },
+        ],
+      },
+    ]);
+    expect(warns).toEqual([]);
+    expect(splitFactId('DW01.01.01 裸の ID も読む')).toEqual({ id: 'DW01.01.01', rest: '裸の ID も読む' });
+    expect(splitFactId('DW01 の話')).toEqual({ id: null, rest: 'DW01 の話' });
+  });
+
+  it('事実 ID の重複・項目との不一致・形の違いは止め、ID の抜けは警告する', () => {
+    const exp = { id: 'DW01', name: '出身地', file: 'f.md' };
+    expect(() => parseDrawer(DW01_IDS.replace('DW01.01.02', 'DW01.01.01'), exp)).toThrow('事実 ID が重複: DW01.01.01');
+    expect(() => parseDrawer(DW01_IDS.replace('DW01.02.02', 'DW01.01.03'), exp)).toThrow('事実 DW01.01.03 が項目 DW01.02 に属さない');
+    expect(() => parseDrawer(DW01_IDS.replace('DW01.02.02', 'DW02.02.02'), exp)).toThrow('属さない');
+    expect(() => parseDrawer(DW01_IDS.replace('DW01.01.02', 'DW01.01.2'), exp)).toThrow('f.md:6: 事実 ID の形');
+    expect(() => parseDrawer(DW01_IDS.replace('`DW01.01.02` **快速エアポート**', '`DW01.01.02`'), exp)).toThrow('文面がない');
+    const warns: string[] = [];
+    const d = parseDrawer(DW01_IDS + '- ID を付け忘れた事実\n', exp, (w: string) => warns.push(w));
+    expect(d.items[1].facts.at(-1)).toEqual({ id: null, text: 'ID を付け忘れた事実' });
+    expect(warns).toEqual(['f.md:13: 事実 ID がない: ID を付け忘れた事実']);
   });
 
   it('README から定義と注意を拾い、出典表記を落とす', () => {
@@ -95,18 +147,25 @@ describe('catalog.json', () => {
     }
   });
 
-  it('事実は空文字を含まず、Markdown の記法が残っていない', () => {
+  it('事実は空文字を含まず、Markdown の記法も ID も文面に残っていない', () => {
     for (const x of items) {
       expect(x.name.length).toBeGreaterThan(0);
       for (const f of x.facts) {
-        expect(f.length).toBeGreaterThan(0);
-        expect(f).not.toMatch(/\*\*|`|\]\(|〔[UDA]〕/);
+        expect(f.text.length).toBeGreaterThan(0);
+        expect(f.text).not.toMatch(/\*\*|`|\]\(|〔[UDA]〕|^DW\d\d\.\d\d\.\d\d/);
       }
     }
     expect(items.some((x) => x.facts.length > 0)).toBe(true);
   });
 
-  const specDir = resolve(__dirname, '../../cognitive-exploration-lab/spec/modules/drawers');
+  it('事実 ID（あれば）は一意で、属する項目の ID で始まる', () => {
+    const ids = items.flatMap((x) => x.facts.map((f) => f.id).filter((id): id is string => !!id));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const x of items) for (const f of x.facts) if (f.id) expect(f.id).toMatch(new RegExp(`^${x.id.replace('.', '\\.')}\\.\\d\\d$`));
+  });
+
+  // 既定は隣の lab。別の場所（lab のワークツリーなど）なら DRAWER_SPEC に spec のパスを渡す
+  const specDir = resolve(process.env.DRAWER_SPEC ?? resolve(__dirname, '../../cognitive-exploration-lab/spec'), 'modules/drawers');
   it.skipIf(!existsSync(specDir))('手元の仕様と一致する（ずれていたら pnpm sync）', () => {
     const { version, ...rest } = buildCatalog(specDir);
     expect(version).toBe(catalog.meta.moduleVersion);
