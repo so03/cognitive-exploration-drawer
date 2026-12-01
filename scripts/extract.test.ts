@@ -165,7 +165,7 @@ describe('catalog.json', () => {
   });
 
   // 既定は隣の lab。別の場所（lab のワークツリーなど）なら DRAWER_SPEC に spec のパスを渡す
-  const specDir = resolve(process.env.DRAWER_SPEC ?? resolve(__dirname, '../../cognitive-exploration-lab/spec'), 'modules/drawers');
+  const specDir = resolve(process.env.DRAWER_SPEC ?? resolve(__dirname, '../../lab/spec'), 'modules/drawers');
   it.skipIf(!existsSync(specDir))('手元の仕様と一致する（ずれていたら pnpm sync）', () => {
     const { version, ...rest } = buildCatalog(specDir);
     expect(version).toBe(catalog.meta.moduleVersion);

@@ -1,4 +1,4 @@
-// 仕様（cognitive-exploration-lab/spec/modules/drawers/）の Markdown から catalog.json を作る。
+// 仕様（lab/spec/modules/drawers/）の Markdown から catalog.json を作る。
 // 仕様が正本。仕様を変えたら `pnpm sync` で作り直してコミットする。
 // 項目・事実は増え続ける前提なので、件数は決め打ちしない（形だけを確かめる）。
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -162,7 +162,7 @@ export function buildCatalog(dir, warn = () => {}) {
 }
 
 function main() {
-  const specDir = resolve(process.argv[2] ?? resolve(here, '../../cognitive-exploration-lab/spec'));
+  const specDir = resolve(process.argv[2] ?? resolve(here, '../../lab/spec'));
   const dir = resolve(specDir, 'modules/drawers');
   if (!existsSync(resolve(dir, 'drawers.md'))) throw new Error(`仕様が見つからない: ${dir}/drawers.md`);
   const warnings = [];

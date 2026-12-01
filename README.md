@@ -4,7 +4,7 @@
 
 Cognitive Exploration Lab の仕様（`spec/modules/drawers/`）から生成する。登録・更新・編集はこのサイトでは行わない（一次ソースは lab）。姉妹サイトに [探索マトリクス](https://github.com/so03/cognitive-exploration-matrix)・[レンチ一覧](https://github.com/so03/cognitive-exploration-wrench) がある。
 
-公開先：<https://so03.github.io/cognitive-exploration-drawer/>
+公開先：<https://cognitive-exploration.github.io/drawer/>
 
 ## 使い方
 
@@ -23,7 +23,7 @@ Cognitive Exploration Lab の仕様（`spec/modules/drawers/`）から生成す�
 - 項目・事実は増え続ける前提で、件数は決め打ちしない。次は止める：項目 ID・事実 ID の重複、所属違い（`DW01.02.xx` が `DW01.02` の下にない など）、事実 ID の形の違い（`DW01.01.1` など）、見出しの名前違い。次は警告して続ける：箇条書きでない行、事実のない項目、事実 ID を使うファイルで ID のない事実（ファイル全体が旧形式なら警告しない）
 
 ```bash
-pnpm sync   # ../cognitive-exploration-lab/spec から作り直す（別の場所なら引数で spec のパスを渡す）
+pnpm sync   # ../lab/spec から作り直す（別の場所なら引数で spec のパスを渡す）
 pnpm test   # 抽出の単体テストと catalog.json の形（手元に lab があれば仕様との一致も）を確かめる
 DRAWER_SPEC=<spec のパス> pnpm test   # 別の場所の spec（lab のワークツリーなど）との一致を確かめる
 ```
@@ -33,7 +33,7 @@ DRAWER_SPEC=<spec のパス> pnpm test   # 別の場所の spec（lab のワー�
 ```bash
 pnpm install
 pnpm dev
-pnpm build   # base は /cognitive-exploration-drawer/
+pnpm build   # base は /drawer/
 ```
 
 `main` に push すると GitHub Actions が GitHub Pages に公開する。
